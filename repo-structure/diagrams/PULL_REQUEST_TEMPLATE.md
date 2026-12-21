@@ -61,3 +61,35 @@ $env:PYTHONPATH = "backend"
 
 ## AI Usage Log & OPAR
 - [x] Entri AI Usage Log telah diperbarui di `backend/ai-usage-log.md`.
+
+---
+
+## Deskripsi Fitur
+Implementasi **Minggu 5 — Modul KRS (Struktur 2 Tingkat & Chain of Responsibility Validator)**:
+- Refactor model ke **SQLAlchemy 2.0** (`Mapped` & `mapped_column`) dan penambahan 4 tabel KRS (`krs`, `krs_detail`, `krs_log`, `notifikasi`) beserta migrasi Alembic.
+- Implementasi `KRSManager` dan rantai validator (*Chain of Responsibility*): `DuplicateValidator -> SKSValidator -> PrerequisiteValidator -> ConflictValidator` bebas *N+1 query* (maks. 24 SKS, prasyarat nilai, deteksi bentrok jadwal).
+- Dokumentasi keputusan desain dua tingkat KRS dan urutan validator di `repo-structure/docs/ADR-architecture-decisions.md`.
+
+## Isu Terkait
+- Tugas Kuliah OOP Minggu 5 (Branch: `tugas-5`)
+
+## Apa yang Dibantu AI
+- **Dibantu AI:** Migrasi sintaks SQLAlchemy 2.0, kerangka pola *Chain of Responsibility* untuk validator KRS, dan draft awal ADR.
+- **Direvisi & Diverifikasi Manual:** Penyesuaian urutan rantai validator, penghindaran *N+1 query*, dan verifikasi aturan batas SKS serta prasyarat mata kuliah.
+
+## 3 Prompt Kunci
+1. *Refactor model SQLAlchemy ke gaya 2.0 (`Mapped`/`mapped_column`) dan tambahkan 4 tabel KRS (`krs`, `krs_detail`, `krs_log`, `notifikasi`) beserta migrasi Alembic.*
+2. *Implementasikan `KRSManager` dengan pola Chain of Responsibility (`DuplicateValidator`, `SKSValidator`, `PrerequisiteValidator`, `ConflictValidator`) tanpa N+1 query.*
+3. *Dokumentasikan desain dua tingkat KRS dan urutan validator pada ADR.*
+
+## Risiko & Limitasi
+- State machine transisi status KRS dan endpoint API KRS baru dilengkapi pada Minggu 6 (`tugas-6`).
+
+## Cara Uji
+```powershell
+$env:PYTHONPATH = "backend"
+.\venv\Scripts\pytest.exe backend/test_models_and_schemas.py backend/test_pmb.py -v
+```
+
+## AI Usage Log & OPAR
+- [x] Entri AI Usage Log & ADR telah diperbarui.
