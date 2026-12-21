@@ -26,27 +26,31 @@ Sistem Informasi Akademik Mini (Sevima-Mini) adalah aplikasi berbasis Object-Ori
 repo-structure/
 ├── diagrams/
 │   ├── class-diagram.mmd        # Diagram kelas UML (Mermaid)
-│   ├── usecase-diagram.puml     # Diagram use case UML (PlantUML)
 │   ├── sequence-krs.mmd         # Diagram sekuens KRS (Mermaid)
-│   └── sequence-pmb.mmd         # Diagram sekuens PMB (Mermaid)
+│   ├── sequence-pmb.mmd         # Diagram sekuens PMB (Mermaid)
+│   └── usecase-diagram.puml     # Diagram use case UML (PlantUML)
 ├── docs/
-│   ├── ADR-architecture-decisions.md # Keputusan Arsitektur Sistem (ADR-001)
-│   ├── ADR-architecture-decisions.pdf
-│   └── Final-UML-diagram.pdf
+│   └── ADR-architecture-decisions.md # Keputusan Arsitektur Sistem (ADR-001)
 └── prompts/
     └── ai-usage-log.md          # Catatan penggunaan AI selama perancangan
 
 backend/
 ├── alembic/                     # Migrasi database Alembic
+│   └── versions/                # Skrip versi migrasi database
 ├── app/
-│   ├── core/                    # Konfigurasi & Koneksi Database
+│   ├── core/                    # Konfigurasi, Koneksi Database & Keamanan
 │   ├── models/                  # Model SQLAlchemy ORM
+│   ├── repositories/            # Abstraksi & Implementasi Repository PMB
+│   ├── routers/                 # Routing Endpoint FastAPI (PMB)
 │   ├── schemas/                 # Skema Validasi Pydantic
-│   └── main.py                  # Entry Point FastAPI & Endpoints
+│   ├── services/                # Business Logic / Service Layer (PMB)
+│   └── main.py                  # Entry Point Aplikasi FastAPI
+├── alembic.ini                  # Konfigurasi Alembic
 ├── init_db.py                   # Skrip Inisialisasi & Seeding Database
-├── test_pmb.py                  # Unit Testing (Pytest)
+├── test_models_and_schemas.py   # Unit Testing Model & Skema Pydantic
+├── test_pmb.py                  # Unit Testing Endpoint & Alur PMB (Pytest)
 ├── requirements.txt             # Daftar Dependensi Python
-└── AI_USAGE_LOG.md
+└── ai-usage-log.md              # Catatan penggunaan AI pada backend
 ```
 
 ## Teknologi & Tools
