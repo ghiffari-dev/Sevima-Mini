@@ -1,4 +1,5 @@
 import sqlite3
+from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -12,10 +13,10 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-DB_PATH = "backend/pmb.db"
+DB_PATH = str(Path(__file__).resolve().parent.parent / "pmb.db")
 
 def get_db():
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     try:
         yield conn

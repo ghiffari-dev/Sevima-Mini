@@ -27,3 +27,37 @@ Implementasi **Minggu 1–3 — Perancangan Arsitektur OOP, Diagram UML (`repo-s
 ## AI Usage Log & OPAR
 - [x] Log iterasi prompt AI telah dicatat di `repo-structure/prompts/ai-usage-log.md`.
 - [x] Keputusan arsitektur awal telah dicatat di `repo-structure/docs/ADR-architecture-decisions.md`.
+
+---
+
+## Deskripsi Fitur
+Implementasi **Minggu 4 — Fondasi Backend & Modul PMB (Pendaftaran Mahasiswa Baru)**:
+- Setup backend FastAPI, model SQLAlchemy, dan migrasi database Alembic.
+- Implementasi Repository Pattern & Dependency Injection (`IPMBRepository` & `SQLitePMBRepository`).
+- Endpoint registrasi calon mahasiswa (`POST /api/pmb/register`), cek status (`GET /api/pmb/status/{id}`), persetujuan kelulusan dengan generator **NIM otomatis** aman *race condition* (`PUT /api/pmb/approve/{id}`), dan statistik pendaftar (`GET /api/pmb/stats`).
+- Pengujian otomatis model, skema, dan integrasi PMB.
+
+## Isu Terkait
+- Tugas Kuliah OOP Minggu 4 (Branch: `tugas-4`)
+
+## Apa yang Dibantu AI
+- **Dibantu AI:** Scaffolding awal struktur FastAPI, skema Pydantic, model SQLAlchemy, dan kerangka test PMB.
+- **Direvisi & Diverifikasi Manual:** Penyesuaian Repository Pattern, validasi generator NIM otomatis, perbaikan path `DB_PATH` SQLite (`check_same_thread=False`), serta verifikasi seluruh endpoint dan test suite.
+
+## 3 Prompt Kunci
+1. *Implementasikan modul PMB pada FastAPI dengan Repository Pattern (`IPMBRepository` & `SQLitePMBRepository`) untuk registrasi, cek status, approval, dan statistik pendaftar.*
+2. *Tambahkan generator NIM otomatis berbasis tahun, kode prodi, dan nomor urut yang aman terhadap duplikasi.*
+3. *Buatkan unit dan integration test menggunakan `pytest` untuk memverifikasi alur registrasi hingga approval PMB.*
+
+## Risiko & Limitasi
+- Belum dilengkapi autentikasi JWT/RBAC (ditambahkan pada modul berikutnya).
+- Menggunakan SQLite lokal (`pmb.db`) untuk pengembangan.
+
+## Cara Uji
+```powershell
+$env:PYTHONPATH = "backend"
+.\venv\Scripts\pytest.exe backend/test_models_and_schemas.py backend/test_pmb.py -v
+```
+
+## AI Usage Log & OPAR
+- [x] Entri AI Usage Log telah diperbarui di `backend/ai-usage-log.md`.
