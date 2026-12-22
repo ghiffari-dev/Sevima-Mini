@@ -82,58 +82,94 @@ Sistem Informasi Akademik Mini (Sevima-Mini) adalah aplikasi berbasis Object-Ori
 .github/
 └── PULL_REQUEST_TEMPLATE.md     # Template Pull Request (Fitur, Prompt, Risiko, OPAR)
 
-repo-structure/
-├── diagrams/
-│   ├── class-diagram.mmd        # Diagram kelas UML (Mermaid)
-│   ├── usecase-diagram.puml     # Diagram use case UML (PlantUML)
-│   ├── sequence-krs.mmd         # Diagram sekuens KRS (Mermaid)
-│   ├── sequence-pmb.mmd         # Diagram sekuens PMB (Mermaid)
-│   └── sequence-schedule-observer.mmd  # Diagram sekuens Observer Pattern & Jadwal (Mermaid)
-├── docs/
-│   └── ADR-architecture-decisions.md  # Keputusan Arsitektur Sistem (ADR-001)
-└── prompts/
-    └── ai-usage-log.md          # Catatan penggunaan AI selama perancangan UML & arsitektur (Log 01–15)
-
 backend/
 ├── alembic/                     # Migrasi database Alembic
+│   ├── versions/
+│   │   ├── 3f3403fad0b5_tabel_pmb.py
+│   │   ├── 8b2104krs005_tabel_krs.py
+│   │   ├── 9c3205krs006_krs_state_columns.py
+│   │   ├── a1b2c3sch007_tabel_jadwal_ruangan.py
+│   │   └── b2c3d4sch008_refactor_domain_jadwal.py
+│   ├── README
 │   ├── env.py
-│   ├── script.py.mako
-│   └── versions/
-│       ├── 3f3403fad0b5_tabel_pmb.py
-│       ├── 8b2104krs005_tabel_krs.py
-│       ├── 9c3205krs006_krs_state_columns.py
-│       ├── a1b2c3sch007_tabel_jadwal_ruangan.py
-│       └── b2c3d4sch008_refactor_domain_jadwal.py
-├── alembic.ini                  # Konfigurasi Alembic
+│   └── script.py.mako
 ├── app/
-│   ├── core/                    # Konfigurasi (DB, Security JWT, & env AI opsional)
+│   ├── core/                    # Konfigurasi aplikasi, database, & keamanan
+│   │   ├── config.py            # Konfigurasi env & AI opsional
+│   │   ├── database.py          # Koneksi & session SQLAlchemy
+│   │   └── security.py          # Utilitas keamanan & autentikasi JWT
 │   ├── models/                  # Model SQLAlchemy 2.0 ORM
-│   │   ├── schedule.py          # Model Ruangan, Dosen, Kelas, Jadwal, & ScheduleError (Minggu 7–8)
-│   │   └── ...                  # Model PMB, KRS, User, Course, Enrollment, Grade, Payment
-│   ├── repositories/            # Repository Pattern (IPMBRepository & SQLite)
+│   │   ├── __init__.py
+│   │   ├── base.py              # Declarative Base ORM
+│   │   ├── calon_mahasiswa.py   # Model Calon Mahasiswa (PMB)
+│   │   ├── course.py            # Model Mata Kuliah & Prasyarat
+│   │   ├── enrollment.py        # Model Enrollment
+│   │   ├── grade.py             # Model Nilai
+│   │   ├── jalur_masuk.py       # Model Jalur Masuk PMB
+│   │   ├── krs.py               # Model KRS, KRSDetail, KRSLog, & Notifikasi
+│   │   ├── payment.py           # Model Pembayaran
+│   │   ├── pendaftaran.py       # Model Pendaftaran PMB
+│   │   ├── program_studi.py     # Model Program Studi
+│   │   ├── schedule.py          # Model Ruangan, Dosen, Kelas, Jadwal, & ScheduleError
+│   │   └── user.py              # Model User (Mahasiswa, Dosen, Admin)
+│   ├── repositories/            # Repository Pattern
+│   │   ├── __init__.py
+│   │   ├── pmb_repository.py        # Interface IPMBRepository
+│   │   └── sqlite_pmb_repository.py # Implementasi SQLitePMBRepository
 │   ├── routers/                 # Endpoint FastAPI
-│   │   ├── pmb.py               # Endpoint PMB (/api/pmb)
+│   │   ├── __init__.py
 │   │   ├── krs.py               # Endpoint KRS & CSP Recommender (/api/krs)
+│   │   ├── pmb.py               # Endpoint PMB (/api/pmb)
 │   │   └── schedule.py          # Endpoint Jadwal, Ruangan, Dosen, Kelas, Conflict, AI & Logs (/api/schedules)
-│   ├── schemas/                 # Skema Validasi Pydantic (termasuk schedule.py)
+│   ├── schemas/                 # Skema Validasi Pydantic
+│   │   ├── auth.py
+│   │   ├── calon_mahasiswa.py
+│   │   ├── course.py
+│   │   ├── grade.py
+│   │   ├── jalur_masuk.py
+│   │   ├── krs.py
+│   │   ├── payment.py
+│   │   ├── program_studi.py
+│   │   ├── schedule.py
+│   │   └── user.py
 │   ├── services/                # Business Logic Layer
-│   │   ├── conflict_detector.py # Detektor bentrok Naive & Grouping + Sort & Sweep + cek_kapasitas
-│   │   ├── schedule_observer.py # Observer Pattern (ScheduleSubject, NotificationManager, Observers)
+│   │   ├── __init__.py
+│   │   ├── conflict_detector.py    # Detektor bentrok Naive & Grouping + Sort & Sweep + cek_kapasitas
+│   │   ├── krs_manager.py          # Manajemen transaksi ACID & state machine KRS
+│   │   ├── krs_recommender.py      # CSP Backtracking Recommender KRS
+│   │   ├── krs_validator.py        # Chain of Responsibility validator KRS
+│   │   ├── pmb_service.py          # Layanan registrasi, approval, & NIM otomatis PMB
+│   │   ├── schedule_observer.py    # Observer Pattern (ScheduleSubject, NotificationManager, Observers)
 │   │   ├── schedule_recommender.py # Hybrid AI Rescheduler + Guardrail + Rule-Based Fallback
-│   │   ├── scheduling_service.py   # Layanan Penjadwalan (locking pesimis, SQL conflict, invalidasi KRS ACID)
-│   │   └── ...                  # pmb_service, krs_manager, krs_validator, krs_recommender
+│   │   └── scheduling_service.py   # Layanan Penjadwalan (locking pesimis, SQL conflict, invalidasi KRS ACID)
 │   ├── static/                  # Conflict Resolver Admin UI
 │   │   └── conflict_resolver.html
 │   └── main.py                  # Entry Point FastAPI, Exception Handler, & Dashboard UI
 ├── tests/
 │   ├── test_krs_api.py          # API Integration Testing KRS (TestClient)
 │   ├── test_krs_property.py     # Property-Based Testing (Hypothesis) & 28 Transisi Ilegal
-│   └── test_schedule.py         # Unit, Property, Observer, AI Rescheduler, KRS Invalidation, & API/UI Tests (Minggu 7–8)
+│   └── test_schedule.py         # Unit, Property, Observer, AI Rescheduler, KRS Invalidation, & API/UI Tests
+├── ai-usage-log.md              # Catatan penggunaan AI pengembangan backend & refleksi OPAR (Minggu 6–8)
+├── alembic.ini                  # Konfigurasi Alembic
 ├── init_db.py                   # Skrip Inisialisasi & Seeding Database
-├── test_models_and_schemas.py   # Unit & Integration Test Model, Validator, & State Machine KRS
-├── test_pmb.py                  # API Integration Testing PMB (Pytest)
 ├── requirements.txt             # Daftar Dependensi Python
-└── ai-usage-log.md              # Catatan penggunaan AI pengembangan backend & refleksi OPAR (Minggu 6–8)
+├── test_models_and_schemas.py   # Unit & Integration Test Model, Validator, & State Machine KRS
+└── test_pmb.py                  # API Integration Testing PMB (Pytest)
+
+repo-structure/
+├── diagrams/
+│   ├── class-diagram.mmd              # Diagram kelas UML (Mermaid)
+│   ├── sequence-krs.mmd               # Diagram sekuens KRS (Mermaid)
+│   ├── sequence-pmb.mmd               # Diagram sekuens PMB (Mermaid)
+│   ├── sequence-schedule-observer.mmd # Diagram sekuens Observer Pattern & Jadwal (Mermaid)
+│   └── usecase-diagram.puml           # Diagram use case UML (PlantUML)
+├── docs/
+│   └── ADR-architecture-decisions.md  # Keputusan Arsitektur Sistem (ADR-001)
+└── prompts/
+    └── ai-usage-log.md                # Catatan penggunaan AI selama perancangan UML & arsitektur (Log 01–15)
+
+.gitignore
+README.md
 ```
 
 ## Teknologi & Tools
