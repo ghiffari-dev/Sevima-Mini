@@ -176,4 +176,124 @@ Sesuaikan implementasi modul KRS dengan spesifikasi berikut:
 - **Kekurangan / Kompleksitas Tambahan**: Penggunaan *self-referential many-to-many* pada `MataKuliah.prasyarat` menuntut ketelitian pada definisi `primaryjoin` dan `secondaryjoin` agar arah relasi prasyarat tidak tertukar.
 
 
+## Log 08 — Implementasi State Machine KRS (`TRANSITIONS dict[(state, aktor)]` & Method `transition()`)
+
+### Tujuan
+Mengimplementasikan *State Machine* KRS sesuai spesifikasi Minggu 06 Step 2 untuk mencegah 4 bug klasik AI: lompatan state ilegal (`DRAFT -> APPROVED`), ketiadaan validasi aktor & kepemilikan `krs.dosen_pa_id`, pengiriman KRS kosong, serta perubahan langsung `krs.status = ...` di luar `transition()`.
+
+### Perintah (Prompt)
+"Buat enum KRSStatus dan state transition:
+DRAFT -> SUBMITTED (mahasiswa submit)
+SUBMITTED -> APPROVED (dosen approve)
+SUBMITTED -> REVISION (dosen tolak)
+REVISION -> SUBMITTED (mahasiswa perbaiki)
+Buat method transition yang enforce aturan state. Tidak boleh DRAFT -> APPROVED langsung."
+
++ Tambahan prompt:
+"Gunakan tabel transisi dict[(state, aktor)].
+Approve/revise hanya oleh krs.dosen_pa_id.
+Tolak submit jika KRS kosong.
+Status hanya boleh diubah lewat transition().
+Pesan error bahasa Indonesia, contoh: 'Transisi tidak diizinkan: DRAFT ke APPROVED'.
+Sertakan pytest untuk semua transisi ilegal."
+
+### Hasil (Hasil Implementasi)
+- Penambahan tabel transisi `TRANSITIONS: dict[tuple[KRSStatus, str], set[KRSStatus]]` dan method `KRS.transition(new_status, actor, dosen_id)` di `backend/app/models/krs.py`.
+- Proteksi atribut `KRS.status` menggunakan `@validates("status")` agar penulisan langsung `krs.status = ...` di luar `transition()` otomatis ditolak dengan `StateTransitionError`.
+- Penegakan aturan KRS tidak boleh kosong saat menuju `SUBMITTED` serta validasi `dosen_id == self.dosen_pa_id` saat `actor == "dosen"` melakukan `APPROVED` atau `REVISION`.
+- Integrasi `submit_krs()`, `approve_krs()`, dan `revise_krs()` pada `KRSManager` (`backend/app/services/krs_manager.py`) agar seluruhnya memanggil `krs.transition(...)`.
+- Penambahan unit test parameterisasi untuk seluruh transisi ilegal, KRS kosong, dosen PA berbeda, dan direct assignment di `backend/test_models_and_schemas.py`.
+
+### Evaluasi (Objektif)
+- **Kelebihan**: Penggunaan tabel transisi `dict[(state, aktor)]` menggantikan percabangan `if-else` yang rawan bocor, menjamin hanya kombinasi `(state, aktor)` yang terdaftar yang dapat dieksekusi, serta mengunci mutasi status satu pintu melalui `transition()`.
+- **Kekurangan / Kompleksitas Tambahan**: Memerlukan penjagaan flag internal (`_allow_status_change`) pada model SQLAlchemy agar inisialisasi objek tetap berjalan normal namun mutasi langsung pasca-inisialisasi diblokir.
+
+
+## Log 09 — Penyelarasan State Machine KRS (Enum `Actor`, `cek_transisi`, Kepemilikan 403 vs 409, Validasi Submit, Catatan Revisi, & Audit Log)
+
+### Tujuan
+Menyelaraskan implementasi State Machine KRS dengan keempat slide materi Minggu 06 (*Status yang tidak bisa dilompati*, *Empat state empat panah*, *Tabel transisi + satu pintu perubahan*, serta *Peran dan kepemilikan*) secara menyeluruh.
+
+### Perintah (Prompt)
+Analisis 4 slide materi Minggu 06 dan selaraskan kekurangan berikut pada modul KRS beserta pembaruan `ai-usage-log.md`:
+1. Menggunakan Enum `Actor` (`MAHASISWA`, `DOSEN_PA`) pada kunci tabel `TRANSITIONS: dict[tuple[KRSStatus, Actor], set[KRSStatus]]`.
+2. Memisahkan pengecekan ke method `cek_transisi()` dan `TransitionError` (dengan alias kompatibilitas `StateTransitionError`).
+3. Menegakkan dua lapis keamanan (peran & kepemilikan mahasiswa/dosen PA) dengan pemisahan status HTTP: orang salah $\rightarrow$ `403 Forbidden` (`KRSForbiddenError`), orang benar tapi status salah $\rightarrow$ `409 Conflict` (`TransitionError`).
+4. Menjalankan validasi KRS (`validate_krs`) otomatis saat `submit_krs`.
+5. Mewajibkan parameter `catatan` saat `revise_krs` dan menyimpannya ke kolom `catatan_revisi`.
+6. Mencatat `approved_at` (UTC) dan log (`logging`) saat `approve_krs` (plus migrasi Alembic kolom baru).
+
+### Hasil (Hasil Implementasi)
+- Pembaruan `backend/app/models/krs.py` dan `backend/app/models/__init__.py`: penambahan `Actor`, `TransitionError` (409), `KRSForbiddenError` (403), `cek_transisi()`, serta kolom `approved_at` dan `catatan_revisi` pada model `KRS`.
+- Pembuatan migrasi Alembic `backend/alembic/versions/9c3205krs006_krs_state_columns.py` dengan `upgrade()` dan `downgrade()` menggunakan `batch_alter_table`.
+- Pembaruan `KRSManager` (`backend/app/services/krs_manager.py`): pengecekan kepemilikan mahasiswa (`requester_nim`) dan dosen PA (`dosen_pa_id`), pemanggilan `_validate_krs_obj()` otomatis di `submit_krs()`, parameter wajib `catatan` di `revise_krs()`, serta pencatatan `logger.info` di `submit_krs()`, `approve_krs()`, dan `revise_krs()`.
+- Penambahan dan pembaruan unit test di `backend/test_models_and_schemas.py` (termasuk `test_krs_manager_ownership_validation_and_audit_guards` untuk 403 vs 409, validasi sebelum submit, catatan revisi wajib, `approved_at`, dan log audit).
+
+### Evaluasi (Objektif)
+- **Kelebihan**: Seluruh mekanisme state machine, pemisahan peran dan kepemilikan (403 vs 409), validasi pra-submit, kewajiban alasan revisi, dan jejak audit persetujuan kini 100% selaras dengan spesifikasi desain Minggu 06 dan teruji otomatis lewat `pytest`.
+- **Kekurangan / Kompleksitas Tambahan**: Penambahan kolom `approved_at` dan `catatan_revisi` pada tabel `krs` memerlukan sinkronisasi migrasi Alembic pada database yang sudah ada.
+
+
+## Log 10 — Penyempurnaan ADR (Tabel Sendiri vs Library), `KRSLockedError`, Unit Kerja ACID (`KRSLog` + `Notifikasi`), dan Optimistic Lock (`version` & `diubah_pada`)
+
+### Tujuan
+Menyempurnakan modul KRS dan dokumentasi arsitektur agar 100% selaras dengan keempat slide lanjutan Minggu 06:
+1. Mencatat keputusan arsitektur pemilihan tabel transisi state machine sendiri (`dict[(state, aktor)]`) vs library eksternal (`python-statemachine` / `transitions`) di dokumen ADR.
+2. Menambahkan `KRSLockedError` (`409 Conflict`), kolom `submitted_at`, serta penggabungan seluruh pesan kegagalan validasi (`"; ".join(...)`) pada `submit_krs`.
+3. Menerapkan transaksi ACID satu unit kerja (`try ... commit() / except ... rollback()`) pada `approve_krs` dan `revise_krs` yang menyimpan baris `KRSLog` dan `Notifikasi` ke database.
+4. Menerapkan kombinasi *Pessimistic Lock* (`with_for_update()`) dan *Optimistic Lock* (`version_id_col = version` + pembaruan `diubah_pada` saat `add_course` / `remove_course`) untuk menolak layar basi dengan error `409 Conflict` (`"KRS sudah berubah, muat ulang"`).
+
+### Perintah (Prompt)
+"Sempurnakan implementasi State Machine dan transaksi pada modul KRS dengan ketentuan berikut:
+1. Catat keputusan arsitektur di dokumen ADR mengenai alasan memilih tabel transisi `dict[(state, aktor)]` buatan sendiri dibandingkan library eksternal (`python-statemachine` / `transitions`) dari sisi dependensi, skala 4 state, dan kemudahan penjelasan saat viva.
+2. Pada `KRSManager`, tambahkan `KRSLockedError` (status 409) sebagai penjaga di `add_course` dan `remove_course` ketika status KRS bukan `EDITABLE`, catat `submitted_at` saat `submit_krs`, dan gabungkan semua pesan kegagalan validasi (`'; '.join(...)`) sebelum berpindah state.
+3. Jadikan `approve_krs` dan `revise_krs` sebagai satu unit kerja transaksi ACID (`try ... commit() / except ... rollback()`) yang menyimpan riwayat `KRSLog` dan baris `Notifikasi` ke database dalam transaksi yang sama.
+4. Cegah race condition dan layar basi ketika dosen menyetujui saat mahasiswa masih mengedit dengan mengombinasikan Pessimistic Lock (`with_for_update()`) dan Optimistic Lock (`version` dengan `version_id_col` pada `KRS`, serta sentuh `diubah_pada` saat `add_course`/`remove_course` agar nomor versi selalu naik dan tolak versi lama dengan error 409 'KRS sudah berubah, muat ulang')."
+
+### Hasil (Hasil Implementasi)
+- Pembaruan `repo-structure/docs/ADR-architecture-decisions.md` dengan penambahan sub-bab **3.12 (State Machine KRS: Tabel Transisi Sendiri vs Library Eksternal)**, sub-bab **3.13 (Unit Kerja Transaksi ACID & Strategi Penguncian Ganda)**, serta analisis trade-off ke-7.
+- Pembaruan `backend/app/models/krs.py` dan `backend/app/models/__init__.py`: penambahan `KRSLockedError` (409), alias `ForbiddenError`, kolom `submitted_at`, `version` (`version_id_col`), dan `diubah_pada` pada model `KRS`, serta model `KRSLog` dan `Notifikasi`.
+- Pembaruan `backend/app/services/krs_manager.py`: penggunaan `KRSLockedError` pada `add_course`/`remove_course`, pembaruan `krs.diubah_pada` agar `version` naik saat detail berubah, penggabungan pesan gagal di `submit_krs`, blok transaksi ACID (`try/except rollback`) beserta penyimpanan `KRSLog` & `Notifikasi` pada `approve_krs` dan `revise_krs`, serta pengecekan versi layar basi (`409`).
+- Pembaruan migrasi Alembic `backend/alembic/versions/9c3205krs006_krs_state_columns.py` dan penambahan unit test `test_krs_locked_error_acid_log_notifikasi_and_optimistic_version_lock` di `backend/test_models_and_schemas.py`.
+
+### Evaluasi (Objektif)
+- **Kelebihan**: Sistem KRS kini tahan terhadap *race condition* maupun kondisi layar basi berkat kombinasi *Pessimistic Lock* (`FOR UPDATE`) dan *Optimistic Lock* (`version`), menjamin atomisitas data audit (`KRSLog`) dan `Notifikasi` melalui prinsip ACID, serta memiliki justifikasi arsitektur yang lengkap di ADR untuk persiapan viva.
+- **Kekurangan / Kompleksitas Tambahan**: Penambahan tabel `krs_log` dan `notifikasi` serta kolom `version` menuntut pengelolaan transaksi (`commit` / `rollback`) yang konsisten di seluruh method `KRSManager`.
+
+
+## Log 11 — Implementasi Router API KRS, Exception Handler FastAPI, Property-Based Testing (Hypothesis), Challenge CSP Recommender, PR Template, & OPAR
+
+### Tujuan
+Melengkapi lapisan API HTTP FastAPI untuk modul KRS beserta *exception handler* global, menguji piramida pengujian secara utuh (Unit, Integration, API `TestClient`, dan *Property-Based Testing* menggunakan `hypothesis`), menambahkan fitur *KRS Recommendation* berbasis *Constraint Satisfaction Problem* (CSP *backtracking*) dengan verifikasi rantai validator, serta mendokumentasikan PR Template dan refleksi **OPAR** (*Observe, Plan, Act, Reflect*).
+
+### Perintah (Prompt)
+"Lengkapi modul KRS backend dengan lapisan API FastAPI, piramida pengujian, dan dokumentasi PR sebagai berikut:
+1. Buat router `/api/krs/{nim}/...` (POST `/courses`, DELETE `/courses/{kode_mk}`, POST `/submit`, POST `/approve`, POST `/revise`) lengkap dengan skema Pydantic dan `@app.exception_handler(KRSError)` agar status 400/403/409/422 dan pesan bahasa Indonesia keluar konsisten.
+2. Buat suite *property-based testing* menggunakan `hypothesis` untuk menguji langsung `SKSValidator` (total SKS diterima <= 24 pada 1000 contoh acak), `ConflictValidator` (tidak ada irisan jadwal pada 1000 contoh acak), dan seluruh 28 kombinasi transisi ilegal dari `itertools.product(KRSStatus, KRSStatus, Actor)` tanpa menyentuh DB.
+3. Buat API integration test via FastAPI `TestClient` yang memverifikasi error pesan prasyarat, jadwal bentrok, kode 400/403/409/422, optimistic lock versi basi, dan `KRSLockedError`.
+4. Tambahkan modul rekomendasi jadwal KRS bebas bentrok berbasis CSP *backtracking* (`recommend_krs_csp`) yang memprioritaskan MK wajib di atas pilihan dan memvalidasi hasil akhirnya melalui `default_validators()`, serta siapkan `.github/PULL_REQUEST_TEMPLATE.md` dan refleksi OPAR."
+
+### Hasil (Hasil Implementasi)
+- Pembaruan `backend/requirements.txt` (penambahan `hypothesis>=6.100.0`) dan penyelarasan format pesan di `backend/app/services/krs_validator.py` (`"Prasyarat tidak terpenuhi: ..."` dan `"Jadwal bentrok: ..."`).
+- Pembuatan modul CSP solver `backend/app/services/krs_recommender.py` (`CourseOffering`, `RecommendationResult`, `recommend_krs_csp`) yang memprioritaskan mata kuliah wajib di depan mata kuliah pilihan, mendukung kelas paralel, serta selalu menjalankan guardrail rantai `default_validators()` sebelum mengembalikan hasil.
+- Pembaruan `backend/app/schemas/krs.py` (`AddCourseRequest`, `ApproveKRSRequest`, `ReviseKRSRequest`, `CourseOfferingInput`, `RecommendKRSRequest`, `KRSActionResponse`, `KRSRecommendationResponse`), pembuatan router `backend/app/routers/krs.py` (menggunakan SQLAlchemy `Session` dari `app.core.database.get_db`), dan pendaftaran `@app.exception_handler(KRSError)` serta router `/api/krs` di `backend/app/main.py`.
+- Pembuatan `backend/tests/test_krs_property.py` (32 kasus test: `test_total_sks_tidak_pernah_lebih_dari_24` 1000 contoh, `test_mk_diterima_tidak_pernah_bentrok` 1000 contoh, `test_jumlah_kombinasi_transisi_ilegal_adalah_28`, 28 kasus `test_transisi_ilegal_ditolak`, serta 200 contoh properti `test_recommender_csp_properti_bebas_bentrok_dan_sks_valid`).
+- Pembuatan `backend/tests/test_krs_api.py` (6 API test via `TestClient` dengan SQLite in-memory `StaticPool`).
+- Pembuatan `.github/PULL_REQUEST_TEMPLATE.md` dan eksekusi seluruh test suite: **72 passed** (`test_models_and_schemas.py` + `test_krs_property.py`) dan **14 passed** (`test_pmb.py` + `test_krs_api.py`), total **86 passed**.
+
+### OPAR (Observe – Plan – Act – Reflect)
+- **Observe**: Masih terdapat celah potensi MK baru masuk ke kartu KRS `SUBMITTED`/`APPROVED` melalui tab lain (*race condition*), belum adanya pembuktian otomatis atas properti invarian sistem pada kombinasi acak tak terduga (SKS > 24, bentrok jadwal, 28 transisi ilegal), serta belum terujinya kode status HTTP (`400`/`403`/`409`/`422`) di lapisan API FastAPI.
+- **Plan**: Mengunci baris `krs` di seluruh method (`with_for_update()`), menambahkan *optimistic lock* (`version_id_col` + pembaruan `diubah_pada`), menyediakan endpoint `/api/krs/{nim}/...` dengan `@app.exception_handler(KRSError)`, membuktikan properti sistem via `hypothesis` (2×1000 contoh acak + 28 transisi ilegal + 200 contoh CSP) dan `TestClient`, serta mencatat limitasi secara jujur di PR Template.
+- **Act**: Mengimplementasikan penyempurnaan di `krs.py`, `krs_manager.py`, `krs_validator.py`, `krs_recommender.py`, `schemas/krs.py`, `routers/krs.py`, `main.py`, `tests/test_krs_property.py`, `tests/test_krs_api.py`, dan `.github/PULL_REQUEST_TEMPLATE.md`.
+- **Reflect**: SQLite tidak membuktikan *concurrent row-level lock* `FOR UPDATE` secara penuh seperti pada database server, sehingga verifikasi konkurensi lintas sesi tetap perlu diuji pada PostgreSQL/MySQL; selain itu, parameter `dosen_pa_id` pada endpoint `/approve` dan `/revise` saat ini masih dikirim melalui *request body* karena integrasi autentikasi JWT belum dihubungkan langsung ke router KRS.
+
+### Evaluasi (Objektif)
+- **Kelebihan**: Seluruh lapisan piramida pengujian (unit, integrasi `KRSManager`, properti `hypothesis`, dan API `TestClient`) terverifikasi lulus penuh (total **86 passed**), pesan error HTTP terstandarisasi lewat satu *exception handler*, dan fitur rekomendasi CSP tetap tunduk pada guardrail `default_validators()`.
+- **Kekurangan / Kompleksitas Tambahan**: Otorisasi berbasis token JWT untuk mengidentifikasi `dosen_pa_id` secara otomatis dari sesi login masih perlu ditambahkan pada iterasi integrasi autentikasi berikutnya.
+
+
+
+
+
+
 
