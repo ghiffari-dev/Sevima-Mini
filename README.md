@@ -52,45 +52,82 @@ Sistem Informasi Akademik Mini (Sevima-Mini) adalah aplikasi berbasis Object-Ori
 ## Struktur Proyek
 
 ```text
-.github/
-└── PULL_REQUEST_TEMPLATE.md     # Template Pull Request (Fitur, Prompt, Risiko, OPAR)
-
-repo-structure/
-├── diagrams/
-│   ├── class-diagram.mmd        # Diagram kelas UML (Mermaid)
-│   ├── usecase-diagram.puml     # Diagram use case UML (PlantUML)
-│   ├── sequence-krs.mmd         # Diagram sekuens KRS (Mermaid)
-│   └── sequence-pmb.mmd         # Diagram sekuens PMB (Mermaid)
-├── docs/
-│   └── ADR-architecture-decisions.md  # Keputusan Arsitektur Sistem (ADR-001)
-└── prompts/
-    └── ai-usage-log.md          # Catatan penggunaan AI selama perancangan UML (Log 01–14)
-
-backend/
-├── alembic/                     # Migrasi database Alembic
-│   ├── env.py
-│   ├── script.py.mako
-│   └── versions/
-│       ├── 3f3403fad0b5_tabel_pmb.py
-│       ├── 8b2104krs005_tabel_krs.py
-│       └── 9c3205krs006_krs_state_columns.py
-├── alembic.ini                  # Konfigurasi Alembic
-├── app/
-│   ├── core/                    # Konfigurasi, Koneksi DB, & Keamanan JWT
-│   ├── models/                  # Model SQLAlchemy 2.0 ORM (PMB, KRS, User, dll.)
-│   ├── repositories/            # Repository Pattern (IPMBRepository & SQLite)
-│   ├── routers/                 # Endpoint FastAPI (pmb.py & krs.py)
-│   ├── schemas/                 # Skema Validasi Pydantic
-│   ├── services/                # Business Logic (pmb_service, krs_manager, krs_validator, krs_recommender)
-│   └── main.py                  # Entry Point FastAPI & Global Exception Handler
-├── tests/
-│   ├── test_krs_api.py          # API Integration Testing KRS (TestClient)
-│   └── test_krs_property.py     # Property-Based Testing (Hypothesis) & 28 Transisi Ilegal
-├── init_db.py                   # Skrip Inisialisasi & Seeding Database
-├── test_models_and_schemas.py   # Unit & Integration Test Model, Validator, & State Machine KRS
-├── test_pmb.py                  # API Integration Testing PMB (Pytest)
-├── requirements.txt             # Daftar Dependensi Python
-└── ai-usage-log.md              # Catatan penggunaan AI pengembangan backend & refleksi OPAR (Minggu 6)
+.
+├── .github/
+│   └── PULL_REQUEST_TEMPLATE.md       # Template Pull Request (Fitur, Prompt, Risiko, OPAR)
+├── backend/
+│   ├── alembic/                       # Migrasi database Alembic
+│   │   ├── versions/
+│   │   │   ├── 3f3403fad0b5_tabel_pmb.py
+│   │   │   ├── 8b2104krs005_tabel_krs.py
+│   │   │   └── 9c3205krs006_krs_state_columns.py
+│   │   ├── env.py
+│   │   ├── README
+│   │   └── script.py.mako
+│   ├── app/
+│   │   ├── core/                      # Konfigurasi, koneksi DB, & keamanan JWT
+│   │   │   ├── config.py
+│   │   │   ├── database.py
+│   │   │   └── security.py
+│   │   ├── models/                    # Model SQLAlchemy 2.0 ORM
+│   │   │   ├── __init__.py
+│   │   │   ├── base.py
+│   │   │   ├── calon_mahasiswa.py
+│   │   │   ├── course.py
+│   │   │   ├── enrollment.py
+│   │   │   ├── grade.py
+│   │   │   ├── jalur_masuk.py
+│   │   │   ├── krs.py
+│   │   │   ├── payment.py
+│   │   │   ├── pendaftaran.py
+│   │   │   ├── program_studi.py
+│   │   │   └── user.py
+│   │   ├── repositories/              # Repository Pattern (IPMBRepository & SQLite)
+│   │   │   ├── __init__.py
+│   │   │   ├── pmb_repository.py
+│   │   │   └── sqlite_pmb_repository.py
+│   │   ├── routers/                   # Endpoint FastAPI
+│   │   │   ├── __init__.py
+│   │   │   ├── krs.py
+│   │   │   └── pmb.py
+│   │   ├── schemas/                   # Skema Validasi Pydantic
+│   │   │   ├── auth.py
+│   │   │   ├── calon_mahasiswa.py
+│   │   │   ├── course.py
+│   │   │   ├── grade.py
+│   │   │   ├── jalur_masuk.py
+│   │   │   ├── krs.py
+│   │   │   ├── payment.py
+│   │   │   ├── program_studi.py
+│   │   │   └── user.py
+│   │   ├── services/                  # Business Logic (PMB, KRS, Validator, Recommender)
+│   │   │   ├── __init__.py
+│   │   │   ├── krs_manager.py
+│   │   │   ├── krs_recommender.py
+│   │   │   ├── krs_validator.py
+│   │   │   └── pmb_service.py
+│   │   └── main.py                    # Entry Point FastAPI & Global Exception Handler
+│   ├── tests/
+│   │   ├── test_krs_api.py            # API Integration Testing KRS (TestClient)
+│   │   └── test_krs_property.py       # Property-Based Testing (Hypothesis) & 28 Transisi Ilegal
+│   ├── ai-usage-log.md                # Catatan penggunaan AI pengembangan backend & refleksi OPAR (Minggu 6)
+│   ├── alembic.ini                    # Konfigurasi Alembic
+│   ├── init_db.py                     # Skrip Inisialisasi & Seeding Database
+│   ├── requirements.txt               # Daftar Dependensi Python
+│   ├── test_models_and_schemas.py     # Unit & Integration Test Model, Validator, & State Machine KRS
+│   └── test_pmb.py                    # API Integration Testing PMB (Pytest)
+├── repo-structure/
+│   ├── diagrams/
+│   │   ├── class-diagram.mmd          # Diagram kelas UML (Mermaid)
+│   │   ├── sequence-krs.mmd           # Diagram sekuens KRS (Mermaid)
+│   │   ├── sequence-pmb.mmd           # Diagram sekuens PMB (Mermaid)
+│   │   └── usecase-diagram.puml       # Diagram use case UML (PlantUML)
+│   ├── docs/
+│   │   └── ADR-architecture-decisions.md  # Keputusan Arsitektur Sistem (ADR-001)
+│   └── prompts/
+│       └── ai-usage-log.md            # Catatan penggunaan AI selama perancangan UML (Log 01–14)
+├── .gitignore
+└── README.md
 ```
 
 ## Teknologi & Tools
