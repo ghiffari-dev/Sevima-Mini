@@ -129,3 +129,35 @@ $env:PYTHONPATH = "backend"
 ## AI Usage Log & OPAR
 - [x] Entri AI Usage Log & OPAR telah diperbarui di `backend/ai-usage-log.md`.
 - [x] ADR perbandingan State Machine telah dicatat di `repo-structure/docs/ADR-architecture-decisions.md`.
+
+---
+
+## Deskripsi Fitur
+Implementasi **Minggu 7 — Modul Jadwal & Ruangan (4 Model Domain, Sort & Sweep, & Pessimistic Lock)**:
+- Penambahan 4 model domain (`Ruangan`, `Dosen`, `Kelas`, `Jadwal`) dan migrasi Alembic dengan indeks gabungan `(hari, ruangan_kode)` serta `(hari, dosen_id)`.
+- Detektor bentrok 3D (*Grouping + Sort & Sweep*) menggunakan interval setengah terbuka `[jam_mulai, jam_selesai)` untuk `room_conflict` dan `lecturer_conflict`, diverifikasi identik terhadap *Naive oracle* via `Hypothesis`.
+- `SchedulingService` dengan penguncian pesimis terurut (`Ruangan -> Dosen`), cek bentrok di SQL, dan validasi kapasitas kelas vs ruangan (`409 Conflict`).
+
+## Isu Terkait
+- Tugas Kuliah OOP Minggu 7 (Branch: `tugas-7`)
+
+## Apa yang Dibantu AI
+- **Dibantu AI:** Scaffolding 4 model domain, skema Pydantic, kerangka algoritma *Sort & Sweep*, dan test `Hypothesis`.
+- **Direvisi & Diverifikasi Manual:** Mengganti perbandingan jam `str` menjadi `datetime.time`, memperbaiki batas interval `[jam_mulai, jam_selesai)` agar kelas bersambung tidak dianggap bentrok, serta menetapkan urutan lock `Ruangan -> Dosen` untuk mencegah deadlock.
+
+## 3 Prompt Kunci
+1. *Tambahkan 4 model domain penjadwalan (`Ruangan`, `Dosen`, `Kelas`, `Jadwal`) beserta indeks gabungan dan migrasi Alembic.*
+2. *Implementasikan detektor bentrok Grouping + Sort & Sweep dengan interval setengah terbuka `[jam_mulai, jam_selesai)` dan uji diferensial melawan Naive oracle via Hypothesis.*
+3. *Terapkan penguncian pesimis berurutan (`Ruangan -> Dosen`) dan validasi kapasitas pada `SchedulingService`.*
+
+## Risiko & Limitasi
+- Fitur Observer/Outbox, AI Rescheduler, RBAC Admin, dan ekspor `.ics` dilanjutkan pada Minggu 8 (`tugas-8`).
+
+## Cara Uji
+```powershell
+$env:PYTHONPATH = "backend"
+.\venv\Scripts\pytest.exe backend/tests/test_schedule.py -v
+```
+
+## AI Usage Log & OPAR
+- [x] Entri AI Usage Log & ADR telah diperbarui.

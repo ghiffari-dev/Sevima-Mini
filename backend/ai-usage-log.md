@@ -292,6 +292,78 @@ Melengkapi lapisan API HTTP FastAPI untuk modul KRS beserta *exception handler* 
 - **Kekurangan / Kompleksitas Tambahan**: Otorisasi berbasis token JWT untuk mengidentifikasi `dosen_pa_id` secara otomatis dari sesi login masih perlu ditambahkan pada iterasi integrasi autentikasi berikutnya.
 
 
+## Log 12 — Modul Jadwal & Ruangan (Minggu 7–8): Interval Tree, Observer Pattern, Hybrid AI Rescheduler, Conflict Resolver UI, & Invalidasi KRS
+
+### Tujuan
+Mengimplementasikan seluruh kebutuhan **Minggu 7–8: Modul Jadwal & Ruangan** pada branch `tugas-7`, mencakup layanan penjadwalan & deteksi bentrok 3 dimensi berbasis *Interval Tree*, notifikasi berbasis *Observer Pattern*, antarmuka admin *Conflict Resolver UI* dengan saran alternatif AI (*hybrid*), serta sinkronisasi otomatis yang menginvalidasi KRS terdampak ke status `REVISION`.
+
+### Perintah (Prompt)
+"Implementasikan Modul Jadwal & Ruangan (Minggu 7–8) yang terintegrasi dengan modul KRS:
+1. Scheduling Service: CRUD jadwal + ruangan (`Ruangan`, `JadwalKuliah` + migrasi Alembic), algoritma `detect_schedule_conflict()` menggunakan *Interval Tree* untuk mendeteksi `room_conflict`, `lecturer_conflict`, dan `time_overlap`, serta validasi kapasitas ruangan (`enrolled <= kapasitas`).
+2. Observer Pattern: `ScheduleSubject` dan `NotificationManager` dengan `StudentObserver`, `LecturerObserver`, dan `AdminObserver` menggunakan simulasi Email/SMS/Push via log.
+3. Conflict Resolver UI & Hybrid AI Rescheduler: halaman web `/dashboard/conflicts` beserta endpoint `/api/schedules/{id}/suggest-alternatives` yang menghasilkan 3 opsi jadwal pengganti (`[{hari, jam, ruangan, reason}]`) melalui LLM API (jika tersedia di `.env`) dengan *guardrail* deterministik dan *fallback* algoritmik lokal.
+4. Integrasi KRS: setiap perubahan/penghapusan jadwal otomatis memindahkan KRS terdampak ke status `REVISION` (`invalidate_by_schedule_change`) beserta pencatatan `KRSLog` dan `Notifikasi` dalam satu transaksi ACID tanpa mematahkan test state machine sebelumnya.
+5. Testing & Dokumentasi: buat `backend/tests/test_schedule.py`, sequence diagram Observer Pattern (`repo-structure/diagrams/sequence-schedule-observer.mmd`), serta perbarui ADR dan README."
+
+### Hasil (Hasil Implementasi)
+- Pembaruan `backend/app/core/config.py` untuk dukungan opsional `GEMINI_API_KEY`, `OPENAI_API_KEY`, dan `AI_MODEL` di `.env`.
+- Pembuatan model SQLAlchemy `Ruangan` & `JadwalKuliah` (`backend/app/models/schedule.py`), ekspor di `backend/app/models/__init__.py`, dan migrasi Alembic `backend/alembic/versions/a1b2c3sch007_tabel_jadwal_ruangan.py`.
+- Pembaruan `backend/app/models/krs.py` dengan method `KRS.invalidate_by_schedule_change()` yang menjaga `@validates("status")` dan 28 kombinasi transisi ilegal tetap utuh.
+- Pembuatan `backend/app/services/interval_tree.py` (`IntervalTree`, `to_minutes`) dan `backend/app/services/conflict_detector.py` (`detect_schedule_conflict`, `check_room_capacity`).
+- Pembuatan `backend/app/services/schedule_observer.py` (`ScheduleSubject`, `NotificationManager`, `StudentObserver`, `LecturerObserver`, `AdminObserver`).
+- Pembuatan `backend/app/services/schedule_recommender.py` (`suggest_alternative_schedules` hybrid AI + *guardrail* + *rule-based fallback*) dan `backend/app/services/scheduling_service.py` (CRUD, invalidasi KRS ACID, & seeder demo).
+- Pembuatan skema `backend/app/schemas/schedule.py`, router `backend/app/routers/schedule.py`, halaman UI `backend/app/static/conflict_resolver.html`, dan integrasi di `backend/app/main.py` (`/api/schedules` & `/dashboard/conflicts`).
+- Pembuatan suite pengujian `backend/tests/test_schedule.py` serta diagram sekuens `repo-structure/diagrams/sequence-schedule-observer.mmd` dan pembaruan ADR (`3.14`–`3.17`).
+- Verifikasi migrasi Alembic (`a1b2c3sch007 (head)`) pada `backend/pmb.db` maupun pengujian *upgrade/downgrade/re-upgrade* terisolasi, serta eksekusi seluruh test suite (`pytest`) dengan hasil **95 passed** (**72 passed** pada `test_models_and_schemas.py` + `test_krs_property.py` dan **23 passed** pada `test_pmb.py` + `test_krs_api.py` + `test_schedule.py`).
+
+### OPAR (Observe – Plan – Act – Reflect)
+- **Observe**: Modul KRS sebelumnya menyimpan waktu langsung pada `MataKuliah` tanpa entitas `Ruangan`/`Dosen`/`Kapasitas`, sementara `KRSStatus` dan `Actor` diuji ketat oleh `test_krs_property.py` (28 kombinasi ilegal) sehingga menambah enum baru akan merusak invarian lama.
+- **Plan**: Membuat tabel `ruangan` dan `jadwal_kuliah` yang tertaut ke `matakuliah.kode_mk` (sekaligus menyinkronkan jam `MataKuliah` untuk validator KRS), menambah `KRS.invalidate_by_schedule_change()` khusus ke status `REVISION`, membangun *Interval Tree*, *Observer Pattern*, *Hybrid AI Rescheduler*, dan dashboard HTML mandiri di FastAPI.
+- **Act**: Mengimplementasikan seluruh modul layanan, migrasi, router, UI admin, test suite (`test_schedule.py`), sequence diagram Observer, dan ADR 3.14–3.17.
+- **Reflect**: Simulasi notifikasi Email/SMS/Push dan penyimpanan log riwayat di `NotificationManager` saat ini berjalan di memori dan `logging`; untuk produksi perlu diintegrasikan ke message broker/SMTP/gateway serta tabel log notifikasi permanen bila dibutuhkan riwayat lintas restart server.
+
+### Evaluasi (Objektif)
+- **Kelebihan**: Deteksi bentrok 3D berjalan deterministik via *Interval Tree*, notifikasi multi-stakeholder terdekupel rapi lewat *Observer Pattern*, saran penjadwalan ulang tetap aman berkat *guardrail* anti-halusinasi, dan integrasi invalidasi KRS ke `REVISION` bersifat atomik (ACID) tanpa merusak 86 test sebelumnya.
+- **Kekurangan / Kompleksitas Tambahan**: Penambahan tabel `ruangan` dan `jadwal_kuliah` mengharuskan `alembic upgrade head` dijalankan pada database yang sudah ada sebelum memakai endpoint `/api/schedules`.
+
+
+## Log 13 — Penyelarasan Penuh Modul Jadwal & Ruang Minggu ke-7 (4 Model Domain, Grouping + Sort & Sweep, Locking Pesimis, & Pengujian Properti)
+
+### Tujuan
+Menyelaraskan implementasi modul Jadwal & Ruangan dengan seluruh spesifikasi kuliah OOP Minggu ke-7 sambil tetap mempertahankan fitur Minggu ke-8 (*Observer Pattern*, *Hybrid AI Rescheduler*, *Conflict Resolver UI*, dan invalidasi KRS ke `REVISION`), meliputi:
+1. Pemodelan 4 entitas domain (`Ruangan`, `Dosen` dengan NIDN unik, `Kelas` paralel dengan kuota/semester, `Jadwal` dengan indeks gabungan `(hari, ruangan_kode)` dan `(hari, dosen_id)`), penghapusan kolom jam dari `MataKuliah`, serta penambahan `KRSDetail.kelas_id` melalui migrasi Alembic `b2c3d4sch008`.
+2. Detektor bentrok dua versi: **Versi Naive** (`itertools.combinations`) sebagai *oracle* dan **Versi Grouping + Sort & Sweep** dengan `@dataclass(frozen=True) class Conflict` (`room_conflict` & `lecturer_conflict` saja), serta penundaan *Interval Tree* berdasar pengukuran skala kampus di ADR.
+3. Penyatuan alur `create_schedule` dan `update_schedule` di `SchedulingService._simpan()`, penguncian pesimis `with_for_update()` berurutan (`Ruangan -> Dosen`), query bentrok langsung di SQL, *capacity check* `max(kuota, terdaftar) <= kapasitas` dengan status `409 Conflict`, validasi Pydantic (`datetime.time`, `jam_mulai < jam_selesai` → `422`), dan polimorfisme `ScheduleError.body()`.
+4. Pengujian contoh berparameter (`@pytest.mark.parametrize`) atas 5 bug klasik AI, 2 properti `Hypothesis` (*schedule-free invariant* via slot 1 jam + `Counter`, dan *differential testing* `Counter(sweep) == Counter(naive)`), serta pembaruan ADR dan dokumentasi.
+
+### Perintah (Prompt) & Perbandingan Dua Model AI
+Prompt kunci yang diuji pada dua model (*Gemini Flash* via Google AI Studio vs pembanding model di OpenRouter) untuk fungsi deteksi bentrok:
+> "Buat fungsi `detect_schedule_conflict(schedules)` pada proyek Python + SQLAlchemy 2.0 menggunakan model `Ruangan`, `Dosen`, `Kelas`, dan `Jadwal`. Gunakan interval setengah terbuka `[jam_mulai, jam_selesai)` bertipe `datetime.time` (kuliah bersambung mis. 08:00–09:40 dan 09:40–11:20 tidak bentrok), kembalikan `@dataclass(frozen=True) class Conflict(type, affected)` hanya untuk tipe `room_conflict` dan `lecturer_conflict` (setiap pasangan dilaporkan sekali per tipe). Sediakan versi naif sebagai acuan serta versi teroptimasi Grouping + Sort & Sweep beserta bukti kesamaan keduanya di pytest."
+
+**Ringkasan Perbandingan Output Model:**
+- **Gemini Flash (Google AI Studio):** Menghasilkan struktur `@dataclass(frozen=True)` dan fungsi `detect_conflicts_sweep` yang ringkas, namun pada percobaan awal sempat menyisipkan pengecekan `<=` pada batas akhir aktif di sweep loop dan menduplikasi pasangan `(A, B)`/`(B, A)` pada versi naif sebelum diarahkan memakai `itertools.combinations`.
+- **Model Pembanding (OpenRouter):** Menghasilkan `itertools.combinations` yang tepat pada versi naif, namun sempat melaporkan tipe tambahan `time_overlap` dan memakai tipe `str` pada input jam sebelum diwajibkan memakai `datetime.time` dan `Literal["room_conflict", "lecturer_conflict"]`.
+
+### Revisi Manual atas 5 Bug Klasik AI
+1. **Operator batas interval (`<=` → `<` / `>`):** Memastikan kondisi irisan memakai `a.jam_mulai < b.jam_selesai and b.jam_mulai < a.jam_selesai` dan pembersihan daftar aktif memakai `a.jam_selesai > cur.jam_mulai` agar kuliah bersambung tepat pukul `09:40` tidak ditolak.
+2. **Tipe jam (`str` → `datetime.time`):** Memakai kolom SQLAlchemy `Time` dan skema Pydantic `datetime.time` (plus `@model_validator` yang melempar `422` bila `jam_mulai >= jam_selesai`) sehingga kasus `"9:00"` vs `"10:00"` tidak salah dibandingkan secara leksikografis.
+3. **Pemeriksaan hari:** Memastikan pengelompokan dan query SQL memfilter `hari` secara eksplisit agar Senin pagi dan Rabu pagi di ruangan sama tidak dilaporkan bentrok.
+4. **Duplikasi pasangan (`(A, B)` vs `(B, A)`):** Versi naif memakai `itertools.combinations(..., 2)` dan helper `pasangan(a, b)` mengurutkan ID sehingga setiap pasangan hanya muncul satu kali per tipe.
+5. **Penamaan tipe konflik & status HTTP:** Menghapus tipe `time_overlap` pada detektor penjadwalan (hanya `room_conflict` dan `lecturer_conflict`), mengubah `ScheduleCapacityError` menjadi `409 Conflict`, serta mengganti percabangan handler menjadi polimorfisme `exc.body()`.
+
+### OPAR (Observe – Plan – Act – Reflect)
+- **Observe:** Pada implementasi awal Minggu 7–8, entitas masih terbatas pada `Ruangan(kode_ruangan)` dan `JadwalKuliah` (tanpa tabel `Dosen` & `Kelas` paralel), `MataKuliah` masih menyimpan kolom `hari`/`jam_mulai`/`jam_selesai`, belum ada indeks gabungan `(hari, ruangan_kode)` & `(hari, dosen_id)`, pencarian bentrok menarik seluruh data ke memori Python tanpa *row locking* (`with_for_update()`)—sehingga bila dua admin menyimpan jadwal di ruang dan jam sama secara bersamaan, keduanya lolos pengecekan bentrok sebelum komit—serta error kapasitas masih `400` dan detektor langsung memakai *Interval Tree* tanpa *Naive oracle* & pengukuran benchmark.
+- **Plan:** Memecah domain ke 4 model (`Ruangan`, `Dosen`, `Kelas`, `Jadwal`) + migrasi Alembic `b2c3d4sch008`, menghapus *Interval Tree* dan beralih ke `Naive` + `Grouping + Sort & Sweep` (disertai benchmark 600 jadwal untuk ADR), menyatukan `create_schedule` & `update_schedule` ke `_simpan()` dengan penguncian pesimis `_kunci()` urutan tetap `Ruangan -> Dosen`, mengecek bentrok langsung di SQL memakai indeks gabungan sebelum `db.add()`, menetapkan kapasitas `409` & validasi Pydantic `422`, serta melengkapi tes `@pytest.mark.parametrize` + 2 properti `Hypothesis`.
+- **Act:** Merefaktor `models/schedule.py`, `models/krs.py`, `models/__init__.py` (beserta full path relasi di `user.py`, `course.py`, `enrollment.py`, `pendaftaran.py`), membuat migrasi `b2c3d4sch008`, mengganti `interval_tree.py` dengan `conflict_detector.py` versi `Naive` & `Sort & Sweep`, memperbarui `scheduling_service.py`, `schedule_recommender.py`, integrasi KRS (`krs_validator.py`, `krs_manager.py`, `krs_recommender.py`, `routers/krs.py`), `schemas/schedule.py`, `routers/schedule.py`, `main.py`, `conflict_resolver.html`, serta memperbarui `test_models_and_schemas.py`, `test_krs_api.py`, dan `test_schedule.py`. Menjalankan benchmark 600 jadwal (*tersebar*: `Naive 5,22 ms` vs `Sort & Sweep 0,60 ms`; *padat*: `Naive 7,80 ms` vs `Sort & Sweep 4,53 ms`), menguji migrasi Alembic `upgrade -> downgrade -> upgrade` terisolasi serta `alembic upgrade head` pada `backend/pmb.db`, dan menjalankan seluruh 5 file uji dengan hasil **104 passed** (`72 passed` pada `test_models_and_schemas.py` + `test_krs_property.py` dan `32 passed` pada `test_pmb.py` + `test_krs_api.py` + `test_schedule.py`).
+- **Reflect:** Pengujian konkurensi pada SQLite tidak membuktikan penguncian baris `SELECT ... FOR UPDATE` yang sesungguhnya karena dialek SQLite SQLAlchemy mengabaikan klausa `FOR UPDATE` saat kompilasi SQL; oleh karena itu, pembuktian perilaku penguncian pesimis dua transaksi paralel harus dilakukan di MySQL atau PostgreSQL, sedangkan di suite tes diverifikasi melalui spy pemanggilan `.with_for_update()` (kompilasi dialek MySQL) serta urutan eksekusi query (`Ruangan -> Dosen -> Cek Bentrok SQL`). Selain itu, keputusan menunda *Interval Tree* dicatat lengkap beserta angka benchmark di ADR-001, dan pengecekan kapasitas saat mahasiswa menambah kelas di `KRSManager` serta filter semester aktif dicatat sebagai limitasi di PR Template.
+
+### Evaluasi (Objektif)
+- **Kelebihan:** Skema 4 model domain kini mendukung kelas paralel dan multi-pertemuan per minggu, *Grouping + Sort & Sweep* berjalan sub-milidetik (`0,60 ms` untuk 600 jadwal) dan terbukti identik dengan versi *Naive* pada ratusan contoh acak `Hypothesis`, serta `SchedulingService._simpan()` aman dari *autoflush* prematur dan siap terhadap penguncian pesimis pada MySQL/PostgreSQL.
+- **Kekurangan / Kompleksitas Tambahan:** Pemisahan jadwal dari `MataKuliah` memerlukan migrasi skema `b2c3d4sch008` dan penyesuaian fixture uji KRS agar tiap mata kuliah di database memiliki baris `Kelas` dan `Jadwal`.
+
+
+
+
 
 
 
