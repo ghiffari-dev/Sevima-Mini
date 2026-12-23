@@ -31,7 +31,7 @@ async def schedule_error(request: Request, exc: ScheduleError):
 DB_PATH = "backend/pmb.db"
 
 def get_db():
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     try:
         yield conn
